@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>각도 측정 좌표계</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Arial', sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+        }
+
+        .container {
+            background: white;
+            border-radius: 15px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 900px;
+            width: 100%;
+        }
+
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+
+        .instructions {
+            text-align: center;
+            color: #666;
+            margin-bottom: 20px;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            line-height: 1.6;
+        }
+
+        .instructions strong {
+            color: #667eea;
+        }
+
+        canvas {
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            cursor: crosshair;
+            display: block;
+            margin: 0 auto;
+            background: white;
+        }
+
+        .info-panel {
+            margin-top: 20px;
+            padding: 20px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+        }
+
+        .info-item {
+            padding: 15px;
+            background: white;
+            border-radius: 6px;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .info-item h3 {
+            font-size: 14px;
+            color: #666;
+            margin-bottom: 5px;
+        }
+
+        .info-item .value {
+            font-size: 20px;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        button {
+            padding: 12px 30px;
+            font-size: 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-weight: bold;
+        }
+
+        .reset-btn {
+            background: #ff6b6b;
+            color: white;
+        }
+
+        .reset-btn:hover {
+            background: #ff5252;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(255, 107, 107, 0.3);
+        }
+
+        .angle-display {
+            text-align: center;
+            margin-top: 15px;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            border-radius: 8px;
+            color: white;
+        }
+
+        .angle-display h2 {
+            font-size: 18px;
+            margin-bottom: 10px;
+        }
+
+        .angle-display .angle-value {
+            font-size: 48px;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔺 각도 측정 좌표계</h1>
+        <div class="instructions">
+            <strong>사용법:</strong> 캔버스를 클릭하여 세 점을 찍으세요.<br>
+            첫 번째 점(A), 두 번째 점(B - 꼭짓점), 세 번째 점(C) 순서로 찍으면<br>
+            <strong>시계 반대 방향</strong>으로 측정된 각도(∠ABC)가 표시됩니다.
+        </div>
+
+        <canvas id="canvas" width="800" height="600"></canvas>
+
+        <div class="controls">
+            <button class="reset-btn" onclick="reset()">초기화</button>
+        </div>
+
+        <div id="angleDisplay" class="angle-display" style="display: none;">
+            <h2>측정된 각도 (시계 반대 방향)</h2>
+            <div class="angle-value" id="angleValue">0°</div>
+        </div>
+
+        <div class="info-panel">
+            <div class="info-item">
+                <h3>점 A (첫 번째)</h3>
+                <div class="value" id="pointA">-</div>
+            </div>
+            <div class="info-item">
+                <h3>점 B (꼭짓점)</h3>
+                <div class="value" id="pointB">-</div>
+            </div>
+            <div class="info-item">
+                <h3>점 C (세 번째)</h3>
+                <div class="value" id="pointC">-</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+
+        // 좌표계 설정
+        const centerX = canvas.width / 2;
+        const centerY = canvas.height / 2;
+        const scale = 40; // 픽셀당 단위
+        const gridSize = 1;
+
+        let points = [];
+        const maxPoints = 3;
+
+        // 초기 그리기
+        draw();
+
+        function reset() {
+            points = [];
+            draw();
+            updateInfo();
+            document.getElementById('angleDisplay').style.display = 'none';
+        }
+
+        function canvasToCoords(x, y) {
+            return {
+                x: (x - centerX) / scale,
+                y: (centerY - y) / scale
+            };
+        }
+
+        function coordsToCanvas(x, y) {
+            return {
+                x: centerX + x * scale,
+                y: centerY - y * scale
+            };
+        }
+
+        function drawGrid() {
+            ctx.strokeStyle = '#e0e0e0';
+            ctx.lineWidth = 1;
+
+            // 세로선
+            for (let x = 0; x <= canvas.width; x += scale * gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+
+            // 가로선
+            for (let y = 0; y <= canvas.height; y += scale * gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+        }
+
+        function drawAxes() {
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 2;
+
+            // X축
+            ctx.beginPath();
+            ctx.moveTo(0, centerY);
+            ctx.lineTo(canvas.width, centerY);
+            ctx.stroke();
+
+            // Y축
+            ctx.beginPath();
+            ctx.moveTo(centerX, 0);
+            ctx.lineTo(centerX, canvas.height);
+            ctx.stroke();
+
+            // 축 레이블
+            ctx.fillStyle = '#333';
+            ctx.font = 'bold 16px Arial';
+            ctx.fillText('X', canvas.width - 25, centerY - 10);
+            ctx.fillText('Y', centerX + 10, 20);
+
+            // 눈금 표시
+            ctx.font = '12px Arial';
+            for (let i = -10; i <= 10; i++) {
+                if (i === 0) continue;
+
+                const x = centerX + i * scale;
+                const y = centerY - i * scale;
+
+                // X축 눈금
+                ctx.fillText(i.toString(), x - 5, centerY + 20);
+
+                // Y축 눈금
+                ctx.fillText(i.toString(), centerX + 10, y + 5);
+            }
+        }
+
+        function drawPoint(point, label, color) {
+            const canvasPos = coordsToCanvas(point.x, point.y);
+
+            // 점 그리기
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(canvasPos.x, canvasPos.y, 6, 0, 2 * Math.PI);
+            ctx.fill();
+
+            // 테두리
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 레이블
+            ctx.fillStyle = '#333';
+            ctx.font = 'bold 16px Arial';
+            ctx.fillText(label, canvasPos.x + 12, canvasPos.y - 12);
+
+            // 좌표 표시
+            ctx.font = '12px Arial';
+            ctx.fillStyle = '#666';
+            ctx.fillText(`(${point.x.toFixed(1)}, ${point.y.toFixed(1)})`,
+                         canvasPos.x + 12, canvasPos.y + 5);
+        }
+
+        function drawLine(p1, p2, color, width = 2) {
+            const pos1 = coordsToCanvas(p1.x, p1.y);
+            const pos2 = coordsToCanvas(p2.x, p2.y);
+
+            ctx.strokeStyle = color;
+            ctx.lineWidth = width;
+            ctx.beginPath();
+            ctx.moveTo(pos1.x, pos1.y);
+            ctx.lineTo(pos2.x, pos2.y);
+            ctx.stroke();
+        }
+
+        function calculateAngle(a, b, c) {
+            // B를 원점으로 하는 벡터 계산
+            const ba = { x: a.x - b.x, y: a.y - b.y };
+            const bc = { x: c.x - b.x, y: c.y - b.y };
+
+            // 각 벡터의 각도 계산 (라디안)
+            const angleBA = Math.atan2(ba.y, ba.x);
+            const angleBC = Math.atan2(bc.y, bc.x);
+
+            // 시계 반대 방향 각도 계산
+            let angle = angleBC - angleBA;
+
+            // 각도를 0 ~ 2π 범위로 정규화
+            if (angle < 0) {
+                angle += 2 * Math.PI;
+            }
+
+            // 도 단위로 변환
+            return angle * 180 / Math.PI;
+        }
+
+        function drawAngle(a, b, c) {
+            const angle = calculateAngle(a, b, c);
+            const posB = coordsToCanvas(b.x, b.y);
+
+            // B를 원점으로 하는 벡터 계산
+            const ba = { x: a.x - b.x, y: a.y - b.y };
+            const bc = { x: c.x - b.x, y: c.y - b.y };
+
+            // 각 벡터의 각도 계산 (캔버스 좌표계)
+            const angleBA = Math.atan2(-(a.y - b.y), a.x - b.x);
+            const angleBC = Math.atan2(-(c.y - b.y), c.x - b.x);
+
+            // 호 그리기
+            ctx.strokeStyle = '#667eea';
+            ctx.fillStyle = 'rgba(102, 126, 234, 0.2)';
+            ctx.lineWidth = 3;
+
+            const radius = 50;
+
+            ctx.beginPath();
+            ctx.arc(posB.x, posB.y, radius, angleBA, angleBC, true); // 시계 반대 방향
+            ctx.lineTo(posB.x, posB.y);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 각도 텍스트
+            const midAngle = angleBA + (angleBC - angleBA + (angleBC < angleBA ? 2 * Math.PI : 0)) / 2;
+            const textX = posB.x + Math.cos(midAngle) * (radius + 30);
+            const textY = posB.y - Math.sin(midAngle) * (radius + 30);
+
+            ctx.fillStyle = '#667eea';
+            ctx.font = 'bold 20px Arial';
+            ctx.fillText(`${angle.toFixed(1)}°`, textX, textY);
+
+            return angle;
+        }
+
+        function draw() {
+            // 캔버스 지우기
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // 그리드와 축 그리기
+            drawGrid();
+            drawAxes();
+
+            // 점들 그리기
+            const colors = ['#ff6b6b', '#4ecdc4', '#45b7d1'];
+            const labels = ['A', 'B', 'C'];
+
+            if (points.length >= 2) {
+                // 선 그리기
+                drawLine(points[0], points[1], '#ff6b6b', 3);
+                if (points.length === 3) {
+                    drawLine(points[1], points[2], '#4ecdc4', 3);
+
+                    // 각도 그리기
+                    const angle = drawAngle(points[0], points[1], points[2]);
+
+                    // 각도 표시
+                    document.getElementById('angleDisplay').style.display = 'block';
+                    document.getElementById('angleValue').textContent = `${angle.toFixed(2)}°`;
+                }
+            }
+
+            // 점들 그리기
+            for (let i = 0; i < points.length; i++) {
+                drawPoint(points[i], labels[i], colors[i]);
+            }
+        }
+
+        function updateInfo() {
+            const labels = ['pointA', 'pointB', 'pointC'];
+            for (let i = 0; i < 3; i++) {
+                if (i < points.length) {
+                    document.getElementById(labels[i]).textContent =
+                        `(${points[i].x.toFixed(2)}, ${points[i].y.toFixed(2)})`;
+                } else {
+                    document.getElementById(labels[i]).textContent = '-';
+                }
+            }
+        }
+
+        canvas.addEventListener('click', function(e) {
+            if (points.length >= maxPoints) {
+                return;
+            }
+
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+
+            const coords = canvasToCoords(x, y);
+            points.push(coords);
+
+            draw();
+            updateInfo();
+        });
+
+        // 호버 효과
+        canvas.addEventListener('mousemove', function(e) {
+            if (points.length >= maxPoints) {
+                canvas.style.cursor = 'default';
+            } else {
+                canvas.style.cursor = 'crosshair';
+            }
+        });
+    </script>
+</body>
+</html>
